@@ -1,0 +1,28 @@
+name: Gerar IPAs
+on:
+  push:
+    paths: ['.github/workflows/ipas.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  ipas:
+    runs-on: macos-26
+    steps:
+      - name: Compilar
+        run: |
+          mkdir out
+          get() { git init -q $1; git -C $1 fetch -q --depth 1 https://github.com/$2.git $3; git -C $1 checkout -q FETCH_HEAD; }
+          pack() { mkdir -p p-$1/Payload && cp -R "$2" p-$1/Payload/ && codesign -f -s - --deep p-$1/Payload/*.app && (cd p-$1 && zip -qry ../out/$1.ipa Payload); }
+
+          get gal pchelnikov/Liquid-Glass-Examples 07ef7a2ca5e1d361a41dc14a076f9f8a2b6ec0bc
+          xcodebuild -project gal/LiquidGlassGallery.xcodeproj -target LiquidGlassGallery -configuration Release -sdk iphoneos SYMROOT="$PWD/b" CODE_SIGNING_ALLOWED=NO build > LiquidGlass.log 2>&1 && pack LiquidGlass b/Release-iphoneos/LiquidGlassGallery.app || cp LiquidGlass.log out/
+          cp gal/LICENSE out/LICENSE-LiquidGlass.txt
+
+          get siri haplollc/SiriGlass 4ba0bb078dfa16233883e6fc072c15d160df3122
+          xcodebuild -project siri/Demo/SiriGlassDemo.xcodeproj -scheme SiriGlassDemo -configuration Release -destination 'generic/platform=iOS' -derivedDataPath d CODE_SIGNING_ALLOWED=NO build > Siri.log 2>&1 && pack Siri d/Build/Products/Release-iphoneos/SiriGlassDemo.app || cp Siri.log out/
+          cp siri/LICENSE out/LICENSE-SiriGlass.txt
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "ipas-$GITHUB_RUN_NUMBER" out/* --repo "$GITHUB_REPOSITORY" --title "IPAs $GITHUB_RUN_NUMBER" --notes "Compilados de pchelnikov/Liquid-Glass-Examples e haplollc/SiriGlass, ambos com licenca MIT (arquivos LICENSE anexos)."
